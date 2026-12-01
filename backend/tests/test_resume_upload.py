@@ -1,8 +1,10 @@
 import asyncio
+from io import BytesIO
 
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from starlette.datastructures import UploadFile
 
 from app.constants import MAX_RESUME_FILE_SIZE_BYTES
 from app.main import app
@@ -105,22 +107,17 @@ def test_resume_upload_reads_only_limit_plus_one_byte():
     assert exc_info.value.status_code == 413
     assert upload.read_size == MAX_RESUME_FILE_SIZE_BYTES + 1
     assert upload.closed is True
-
-
 def test_resume_upload_rejects_missing_filename():
-    response = client.post(
-        "/api/v1/resumes/extract",
-        files={
-            "resume": (
-                "",
-                b"resume content",
-                "application/pdf",
-            )
-        },
+    upload = UploadFile(
+        filename="",
+        file=BytesIO(b"resume content"),
     )
 
-    assert response.status_code == 400
-    assert response.json()["detail"] == "Resume filename is missing."
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(extract_resume(upload))
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Resume filename is missing."
 
 
 @pytest.mark.parametrize(
